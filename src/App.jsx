@@ -1,121 +1,164 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+﻿import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const starters = [
+  'What is backpropagation?',
+  'How does self-attention work?',
+  'What is the canteen menu?',
+]
+
+function PageButton({ page, onSelect }) {
+  return (
+    <button className="page-chip" type="button" onClick={() => onSelect(page)}>
+      [Page {page}]
+    </button>
+  )
+}
+
+function Message({ message, onSelect }) {
+  const isAssistant = message.role === 'assistant'
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <article className={`message message--${message.role}`}>
+      <h2>{isAssistant ? 'DocuCite' : 'You'}</h2>
+      <div className="message-text">
+        {isAssistant
+          ? message.text.split(/(\[Page [1-9]\d*\])/g).map((part, position) =>
+              position % 2
+                ? <PageButton key={position} page={Number(part.slice(6, -1))} onSelect={onSelect} />
+                : part,
+            )
+          : message.text}
+      </div>
+      {isAssistant && message.citations.length > 0 && (
+        <div className="sources">
+          <span>Sources:</span>
+          {message.citations.map((page) => <PageButton key={page} page={page} onSelect={onSelect} />)}
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
+      )}
+    </article>
+  )
+}
+
+function App() {
+  const [question, setQuestion] = useState('')
+  const [messages, setMessages] = useState([])
+  const [activePage, setActivePage] = useState(1)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+  const pending = useRef(false)
+  const history = useRef(null)
+  const viewer = useRef(null)
+  const pdfUrl = `/lbdl.pdf#page=${activePage}`
+
+  useEffect(() => {
+    history.current.scrollTop = history.current.scrollHeight
+  }, [messages, isLoading, error])
+
+  function selectPage(page) {
+    setActivePage(page)
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      viewer.current.scrollIntoView({ block: 'start' })
+    }
+  }
+
+  async function ask(prompt) {
+    const text = prompt.trim()
+    if (!text || pending.current) return
+
+    pending.current = true
+    setIsLoading(true)
+    setError('')
+    setQuestion('')
+    setMessages((previous) => [...previous, { role: 'user', text }])
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: text }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || typeof data?.answer !== 'string' || !Array.isArray(data.citations)) {
+        throw new Error(data?.error || 'Could not get an answer. Please try again.')
+      }
+
+      setMessages((previous) => [...previous, {
+        role: 'assistant',
+        text: data.answer,
+        citations: data.citations,
+      }])
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      pending.current = false
+      setIsLoading(false)
+    }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    void ask(question)
+  }
+
+  return (
+    <main className="workspace">
+      <section className="chat" aria-labelledby="chat-title">
+        <header className="chat-header">
+          <span className="brand-mark" aria-hidden="true">[ ]</span>
+          <div>
+            <h1 id="chat-title">DocuCite</h1>
+            <p>The Little Book of Deep Learning — Grounded RAG</p>
+          </div>
+        </header>
+
+        <div className="history" ref={history} role="log" aria-label="Chat history">
+          {messages.length === 0 && (
+            <div className="welcome">
+              <span className="welcome-mark" aria-hidden="true">[ ]</span>
+              <h2>Ask the book</h2>
+              <p>Explore the document and jump to the source behind each answer.</p>
+            </div>
+          )}
+          {messages.map((message, position) => (
+            <Message key={position} message={message} onSelect={selectPage} />
+          ))}
+          {isLoading && <p className="loading" role="status"><span aria-hidden="true" />Searching the document…</p>}
+          {error && <p className="chat-error" role="alert">{error}</p>}
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+
+        <div className="composer">
+          <div className="starter-list" aria-label="Starter questions" role="group">
+            {starters.map((starter) => (
+              <button key={starter} type="button" disabled={isLoading} onClick={() => void ask(starter)}>
+                {starter}
+              </button>
+            ))}
+          </div>
+          <form className="question-form" onSubmit={handleSubmit}>
+            <input
+              aria-label="Question"
+              placeholder="Ask a question about the document…"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+            />
+            <button className="send" type="submit" disabled={isLoading || !question.trim()}>
+              Send <span aria-hidden="true">↑</span>
+            </button>
+          </form>
+        </div>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
+      <section className="viewer" ref={viewer} aria-labelledby="viewer-title">
+        <header className="viewer-header">
+          <h2 id="viewer-title" aria-live="polite">Viewing Page {activePage}</h2>
+          <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
+            Open PDF in new tab <span aria-hidden="true">↗</span>
+          </a>
+        </header>
+        <iframe key={pdfUrl} src={pdfUrl} title="Document Viewer" />
       </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    </main>
   )
 }
 
