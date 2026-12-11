@@ -48,6 +48,28 @@
   font-size: 0.79rem;
 }
 
+.chat-header { flex-wrap: wrap; }
+.chat-heading { flex: 1 1 170px; min-width: 0; overflow-wrap: anywhere; }
+
+.document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.document-actions button {
+  border: 1px solid #64481d;
+  border-radius: 6px;
+  background: var(--accent-surface);
+  color: var(--accent);
+  padding: 6px 9px;
+  font-size: 0.78rem;
+}
+
+.document-actions button:hover:not(:disabled) { border-color: var(--accent); }
+.document-actions button:disabled { opacity: 0.6; }
+
 .history {
   display: flex;
   flex: 1;

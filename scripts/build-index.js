@@ -1,38 +1,17 @@
-import 'dotenv/config'
+﻿import 'dotenv/config'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { extractText } from 'unpdf'
+import { splitPage } from '../lib/chunks.js'
 
 const pdfPath = new URL('../public/lbdl.pdf', import.meta.url)
 const dataDirectory = new URL('../data/', import.meta.url)
 const indexPath = new URL('demo-index.json', dataDirectory)
 const model = 'models/gemini-embedding-001'
 const embeddingUrl = `https://generativelanguage.googleapis.com/v1beta/${model}:embedContent`
-const minWords = 300
-const maxWords = 500
-const overlap = 50
 const requestDelay = 200
-
-function splitPage(text) {
-  const words = text.match(/\S+/g) ?? []
-  if (!words.length) return []
-
-  const chunks = []
-  let remainingChunks = Math.max(1, Math.ceil((words.length - overlap) / (maxWords - overlap)))
-
-  for (let start = 0; remainingChunks > 0; remainingChunks--) {
-    // Share words across chunks so the final chunk reaches the minimum when possible.
-    const remainingWords = words.length - start + (remainingChunks - 1) * overlap
-    const size = Math.max(minWords, Math.ceil(remainingWords / remainingChunks))
-    const end = start + size
-    chunks.push(words.slice(start, end).join(' '))
-    start = end - overlap
-  }
-
-  return chunks
-}
 
 async function embed(text, apiKey, id) {
   for (let attempt = 1; ; attempt++) {
@@ -108,3 +87,4 @@ try {
   console.error('Index build failed.', error)
   process.exitCode = 1
 }
+
