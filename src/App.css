@@ -46,11 +46,22 @@
 .document-actions > :is(button, a) { white-space: nowrap; }
 
 .document-actions .github-link {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--muted);
-  text-decoration: none;
+  transition: color 180ms var(--motion-ease), border-color 180ms var(--motion-ease);
 }
 
-.github-link span { color: var(--accent); }
+.document-actions .github-link:is(:hover, :focus-visible) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 
 .quiet-button, .upload-button {
   padding: 5px 8px;
@@ -401,7 +412,8 @@
 @media (prefers-reduced-motion: reduce) {
   .welcome, .starter-list button, .query, .answer, .retrieval-status,
   .pipeline-dialog[open], .pipeline-dialog[open]::backdrop { animation: none; }
-  .starter-list button, .starter-arrow, .send, .upload-button, .page-chip { transition: none; }
+  .starter-list button, .starter-arrow, .send, .upload-button, .page-chip,
+  .document-actions .github-link { transition: none; }
   .starter-list button:hover:not(:disabled) { translate: none; }
   .starter-list button:hover:not(:disabled) .starter-arrow,
   .send:active:not(:disabled), .upload-button:active:not(:disabled), .page-chip:active { transform: none; }
