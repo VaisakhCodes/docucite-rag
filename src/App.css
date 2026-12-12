@@ -13,6 +13,7 @@
 }
 
 .chat { position: relative; --gutter: clamp(20px, 3.15vw, 54px); }
+.workspace, .pipeline-dialog::backdrop { --motion-ease: cubic-bezier(0.22, 1, 0.36, 1); }
 .view-switch { display: none; }
 
 .chat-header, .viewer-header {
@@ -97,6 +98,19 @@
   background: var(--surface);
 }
 
+.welcome, .starter-list button {
+  animation: emptyEnter 260ms var(--motion-ease) backwards;
+}
+
+.starter-list button:nth-child(1) { animation-delay: 60ms; }
+.starter-list button:nth-child(2) { animation-delay: 120ms; }
+.starter-list button:nth-child(3) { animation-delay: 180ms; }
+
+@keyframes emptyEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .document-name, .starter-tag, .answer-header h2, .sources > span:first-child {
   text-transform: uppercase;
   font: 600 0.7rem/1.55 var(--mono);
@@ -127,10 +141,19 @@
   color: var(--text);
   padding: 11px 13px;
   font-size: 0.88rem;
+  transition: translate 180ms var(--motion-ease), border-color 180ms var(--motion-ease), background-color 180ms var(--motion-ease);
 }
-.starter-list button:hover:not(:disabled) { background: var(--control); border-color: var(--amber-line); }
 .starter-tag { color: var(--muted); }
-.starter-arrow { color: var(--accent); }
+.starter-arrow { color: var(--accent); transition: transform 180ms var(--motion-ease); }
+
+@media (hover: hover) {
+  .starter-list button:hover:not(:disabled) {
+    background: var(--control);
+    border-color: var(--accent);
+    translate: 0 -2px;
+  }
+  .starter-list button:hover:not(:disabled) .starter-arrow { transform: translate(3px, -3px); }
+}
 
 .query {
   align-self: flex-end;
@@ -144,6 +167,12 @@
 }
 
 .answer { background: var(--surface); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.query, .answer { animation: messageEnter 240ms var(--motion-ease); }
+
+@keyframes messageEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .answer-header, .sources {
   display: flex;
   align-items: center;
@@ -171,16 +200,15 @@
 
 .loading, .chat-error { font: 0.76rem/1.6 var(--mono); color: var(--muted); }
 .loading { display: flex; align-items: center; gap: 9px; }
-.loading span {
+.loading > [aria-hidden] {
   flex: none;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--amber-line);
-  border-top-color: var(--accent);
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+.retrieval-status { animation: retrievalPulse 1.4s ease-in-out infinite; }
+@keyframes retrievalPulse { 50% { opacity: 0.72; } }
 .chat-error { color: #edac81; }
 
 .composer { padding: 14px var(--gutter) 16px; border-top: 1px solid var(--border); background: var(--surface); }
@@ -221,6 +249,12 @@
   font-weight: 700;
 }
 .send:hover:not(:disabled) { background: #edb35f; }
+.send, .upload-button, .page-chip {
+  transition: transform 180ms var(--motion-ease), border-color 180ms var(--motion-ease), background-color 180ms var(--motion-ease);
+}
+.send:active:not(:disabled), .upload-button:active:not(:disabled), .page-chip:active {
+  transform: scale(0.97);
+}
 .composer-hint { margin-top: 7px; color: var(--muted); font: 0.66rem/1.5 var(--mono); }
 
 .viewer { border-inline-start: 1px solid var(--border); background: var(--surface); }
@@ -260,6 +294,19 @@
 .pipeline-dialog::backdrop {
   background: rgb(13 14 17 / 76%);
   backdrop-filter: blur(4px);
+}
+
+.pipeline-dialog[open] { animation: modalEnter 240ms var(--motion-ease); }
+.pipeline-dialog[open]::backdrop { animation: backdropEnter 240ms var(--motion-ease); }
+
+@keyframes modalEnter {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes backdropEnter {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .pipeline-card { padding: clamp(17px, 4vw, 30px); }
@@ -352,5 +399,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading span { animation: none; }
+  .welcome, .starter-list button, .query, .answer, .retrieval-status,
+  .pipeline-dialog[open], .pipeline-dialog[open]::backdrop { animation: none; }
+  .starter-list button, .starter-arrow, .send, .upload-button, .page-chip { transition: none; }
+  .starter-list button:hover:not(:disabled) { translate: none; }
+  .starter-list button:hover:not(:disabled) .starter-arrow,
+  .send:active:not(:disabled), .upload-button:active:not(:disabled), .page-chip:active { transform: none; }
 }

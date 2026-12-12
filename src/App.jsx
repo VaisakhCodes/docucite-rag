@@ -349,7 +349,7 @@ function App() {
           {messages.map((message, position) => (
             <Message key={position} message={message} activePage={activePage} onSelect={selectPage} />
           ))}
-          {isLoading && <p className="loading" role="status"><span aria-hidden="true" />Retrieving top chunks &amp; verifying citations...</p>}
+          {isLoading && <p className="loading" role="status"><span aria-hidden="true" /><span className="retrieval-status">Retrieving top chunks &amp; verifying citations...</span></p>}
           {indexingStatus && <p className="loading" role="status"><span aria-hidden="true" />{indexingStatus}</p>}
           {error && <p className="chat-error" role="alert">{error}</p>}
         </div>
