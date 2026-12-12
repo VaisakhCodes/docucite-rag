@@ -1,10 +1,12 @@
 ﻿import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { Buffer } from 'node:buffer'
+import { gunzipSync } from 'node:zlib'
 
 import { embeddingModel, GoogleApiError, googleRequest } from '../lib/google-api.js'
 import { createRateLimiter } from '../lib/rate-limit.js'
-import { maxChunks, validChunk } from '../lib/chunks.js'
+import { customEmbeddingDimensions, maxChunks, validChunk } from '../lib/chunks.js'
 
 const chatModels = ['gemma-4-31b-it', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']
 const topChunkCount = 5
@@ -36,10 +38,12 @@ function getIndex() {
 }
 
 async function retrieve(question, chunks, apiKey) {
+  const dimensions = chunks[0].embedding.length
   const result = await googleRequest(embeddingModel, 'embedContent', {
     model: `models/${embeddingModel}`,
     taskType: 'RETRIEVAL_QUERY',
     content: { parts: [{ text: question }] },
+    ...(dimensions === customEmbeddingDimensions ? { outputDimensionality: dimensions } : {}),
   }, apiKey)
 
   const query = result?.embedding?.values
@@ -116,7 +120,10 @@ export default async function handler(req, res) {
   let question
   let customChunks
   try {
-    const body = req.body
+    const requestBody = req.body
+    const body = Buffer.isBuffer(requestBody)
+      ? JSON.parse(gunzipSync(requestBody, { maxOutputLength: 48 * 1024 * 1024 }).toString('utf8'))
+      : requestBody
     question = body?.question
     customChunks = body?.customChunks
   } catch {
@@ -130,8 +137,9 @@ export default async function handler(req, res) {
   try {
     let chunks
     if (Array.isArray(customChunks) && customChunks.length > 0) {
-      if (customChunks.length > maxChunks || !customChunks.every((chunk) =>
-        validChunk(chunk) && chunk.embedding?.length === 3072)) {
+      const dimensions = customChunks[0]?.embedding?.length
+      if (customChunks.length > maxChunks || ![customEmbeddingDimensions, 3072].includes(dimensions)
+        || !customChunks.every((chunk) => validChunk(chunk) && chunk.embedding?.length === dimensions)) {
         return res.status(400).json({ error: 'Invalid uploaded PDF index.' })
       }
       chunks = customChunks.map((chunk) => ({ ...chunk, norm: vectorNorm(chunk.embedding) }))

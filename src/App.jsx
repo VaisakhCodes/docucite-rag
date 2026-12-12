@@ -7,6 +7,61 @@ const starters = [
   ['Architecture', 'How does self-attention work?'],
   ['Refusal test', 'What is the canteen menu?'],
 ]
+const maxFileMb = 30
+const batchSize = 40
+const batchPauseMs = 250
+
+function pause(ms, signal) {
+  signal.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }, ms)
+    function cancel() {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
+async function indexBatches(chunks, pageCount, signal, setStatus) {
+  const batchCount = Math.ceil(chunks.length / batchSize)
+  const indexed = []
+  for (let batch = 0; batch < batchCount; batch++) {
+    signal.throwIfAborted()
+    const status = `Indexing ${pageCount} ${pageCount === 1 ? 'page' : 'pages'} (batch ${batch + 1} of ${batchCount})`
+    setStatus(`${status}...`)
+    const group = chunks.slice(batch * batchSize, (batch + 1) * batchSize)
+    const sendBatch = () => fetch('/api/embed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chunks: group }),
+      signal,
+    })
+
+    let response = await sendBatch()
+    if (response.status === 429) {
+      const retrySeconds = Number(response.headers.get('Retry-After')) || 60
+      await response.body?.cancel()
+      setStatus(`${status}. Rate limit reached, retrying in ${retrySeconds}s...`)
+      await pause(retrySeconds * 1000, signal)
+      setStatus(`${status}...`)
+      response = await sendBatch()
+    }
+    const data = await response.json().catch(() => null)
+    signal.throwIfAborted()
+    if (!response.ok || !Array.isArray(data?.indexedChunks)
+      || data.indexedChunks.length !== group.length
+      || !data.indexedChunks.every((chunk, index) => chunk?.id === group[index].id)) {
+      throw new Error(data?.error || `Could not index batch ${batch + 1} of ${batchCount}. Please try again.`)
+    }
+    indexed.push(...data.indexedChunks)
+    if (batch + 1 < batchCount) await pause(batchPauseMs, signal)
+  }
+  return indexed
+}
 
 const repositoryUrl = 'https://github.com/VaisakhCodes/docucite-rag'
 const pipeline = [
@@ -45,7 +100,7 @@ function HowItWorks({ dialogRef }) {
         </ol>
         <ul className="pipeline-notes">
           <li><strong>Hallucination guardrail.</strong> Answers use only retrieved PDF chunks. For out-of-scope questions, the app replies “I couldn't find that in the document.”</li>
-          <li><strong>Browser-side PDF uploads.</strong> Upload a PDF up to 25 pages and 5 MB. <code>unpdf</code> extracts the text in the browser, and a single API call embeds the chunks.</li>
+          <li><strong>Browser-side PDF uploads.</strong> Upload a PDF up to {maxPages} pages and {maxFileMb} MB. <code>unpdf</code> extracts text in the browser, and the API embeds the chunks in batches.</li>
         </ul>
         <footer className="pipeline-footer">
           <ul className="stack-tags" aria-label="Technology stack">
@@ -152,8 +207,8 @@ function App() {
     if (!file || pending.current) return
 
     if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')
-      || !file.size || file.size > 5 * 1024 * 1024) {
-      setError('Choose a PDF file up to 5 MB.')
+      || !file.size || file.size > maxFileMb * 1024 * 1024) {
+      setError(`Choose a PDF file up to ${maxFileMb} MB.`)
       return
     }
 
@@ -179,7 +234,7 @@ function App() {
           return
         }
 
-        setIndexingStatus(`Indexing ${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}…`)
+        setIndexingStatus(`Extracting text from ${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}…`)
         const extracted = await extractText(pdf, { mergePages: false })
         pages = extracted.text
       } finally {
@@ -192,22 +247,12 @@ function App() {
         pageNumber: pageIndex + 1,
         text,
       })))
-      if (!chunks.length) throw new Error('This PDF has no selectable text to index.')
+      if (!chunks.length) throw new Error('No selectable text found in this PDF (scanned image-only PDFs are not supported).')
       if (chunks.length > maxChunks) throw new Error(`This PDF exceeds the ${maxChunks}-chunk limit. Try fewer pages.`)
       if (!chunks.every(validChunk)) throw new Error('This PDF contains text that is too long to index.')
 
-      const response = await fetch('/api/embed', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chunks }),
-        signal,
-      })
-      const data = await response.json().catch(() => null)
-      if (signal.aborted) return
-      if (!response.ok || !Array.isArray(data?.indexedChunks) || data.indexedChunks.length !== chunks.length) {
-        throw new Error(data?.error || 'Could not index this PDF. Please try again.')
-      }
-      setIndexedChunks(data.indexedChunks)
+      const indexed = await indexBatches(chunks, pages.length, signal, setIndexingStatus)
+      if (!signal.aborted) setIndexedChunks(indexed)
     } catch (uploadError) {
       if (!signal.aborted) setError(uploadError.message || 'Could not read this PDF.')
     } finally {
@@ -259,10 +304,20 @@ function App() {
     setMessages((previous) => [...previous, { role: 'user', text }])
 
     try {
+      let body = JSON.stringify(document ? { question: text, customChunks: indexedChunks } : { question: text })
+      let contentType = 'application/json'
+      if (document && typeof CompressionStream === 'function') {
+        const compressed = new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))
+        body = await new Response(compressed).blob()
+        contentType = 'application/octet-stream'
+      }
+      if (document && (typeof body === 'string' ? new Blob([body]).size : body.size) > 4_500_000) {
+        throw new Error('This PDF index is too large to send to chat. Try a shorter PDF.')
+      }
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document ? { question: text, customChunks: indexedChunks } : { question: text }),
+        headers: { 'Content-Type': contentType },
+        body,
       })
       const data = await response.json().catch(() => null)
       if (!response.ok || typeof data?.answer !== 'string' || !Array.isArray(data.citations)) {
@@ -388,7 +443,7 @@ function App() {
           </form>
           <p id="composer-hint" className="composer-hint">Enter to send · Shift + Enter for a new line</p>
         </div>
-        {isDragging && <div className="drop-overlay"><div><strong>Drop PDF to open</strong><span>Up to 5 MB · {maxPages} pages</span></div></div>}
+        {isDragging && <div className="drop-overlay"><div><strong>Drop PDF to open</strong><span>Up to {maxFileMb} MB · {maxPages} pages</span></div></div>}
       </section>
 
       <section id="pdf-panel" className="viewer" aria-labelledby="viewer-title">
