@@ -8,6 +8,56 @@ const starters = [
   ['Refusal test', 'What is the canteen menu?'],
 ]
 
+const repositoryUrl = 'https://github.com/VaisakhCodes/docucite-rag'
+const pipeline = [
+  'Page-Level Chunking + Embeddings',
+  'Top-5 Cosine Similarity Search',
+  'Grounded Answer + Page Citation',
+]
+const stack = ['React', 'Vite', 'Vanilla CSS', 'Vercel Functions', 'Gemini API']
+
+function HowItWorks({ dialogRef }) {
+  return (
+    <dialog
+      ref={dialogRef}
+      className="pipeline-dialog"
+      id="how-it-works"
+      aria-labelledby="pipeline-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close()
+      }}
+    >
+      <div className="pipeline-card">
+        <header className="pipeline-header">
+          <h2 id="pipeline-title">How it works</h2>
+          <form method="dialog">
+            <button className="quiet-button dialog-close" aria-label="Close how it works">×</button>
+          </form>
+        </header>
+        <ol className="pipeline-steps">
+          {pipeline.map((step, index) => (
+            <li key={step}>
+              <span className="step-number" aria-hidden="true">{index + 1}.</span>
+              {step}
+              {index < pipeline.length - 1 && <span className="step-arrow" aria-hidden="true" />}
+            </li>
+          ))}
+        </ol>
+        <ul className="pipeline-notes">
+          <li><strong>Hallucination guardrail.</strong> Answers use only retrieved PDF chunks. For out-of-scope questions, the app replies “I couldn't find that in the document.”</li>
+          <li><strong>Browser-side PDF uploads.</strong> Upload a PDF up to 25 pages and 5 MB. <code>unpdf</code> extracts the text in the browser, and a single API call embeds the chunks.</li>
+        </ul>
+        <footer className="pipeline-footer">
+          <ul className="stack-tags" aria-label="Technology stack">
+            {stack.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <a href={repositoryUrl} target="_blank" rel="noopener noreferrer">View repo <span aria-hidden="true">↗</span></a>
+        </footer>
+      </div>
+    </dialog>
+  )
+}
+
 function PageButton({ page, activePage, onSelect }) {
   return (
     <button className="page-chip" type="button" aria-current={page === activePage ? 'page' : undefined} onClick={() => onSelect(page)}>
@@ -70,6 +120,7 @@ function App() {
   const pending = useRef(false)
   const indexing = useRef(null)
   const fileInput = useRef(null)
+  const infoDialog = useRef(null)
   const history = useRef(null)
   const blobUrl = document?.url
   const pdfUrl = `${blobUrl ?? '/lbdl.pdf'}#page=${activePage}`
@@ -256,6 +307,8 @@ function App() {
         <header className="chat-header">
           <h1 id="chat-title">Docu<span>Cite</span></h1>
           <div className="document-actions">
+            <button className="quiet-button" type="button" aria-haspopup="dialog" aria-controls="how-it-works" onClick={() => infoDialog.current.showModal()}>How it works</button>
+            <a className="quiet-button github-link" href={repositoryUrl} target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
             <input type="file" accept=".pdf,application/pdf" hidden ref={fileInput} onChange={(event) => {
               const file = event.target.files?.[0]
               event.target.value = ''
@@ -338,6 +391,7 @@ function App() {
           <iframe key={pdfUrl} src={pdfUrl} title="Document Viewer" />
         </div>
       </section>
+      <HowItWorks dialogRef={infoDialog} />
     </main>
   )
 }
