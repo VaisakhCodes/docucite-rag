@@ -237,7 +237,8 @@
 }
 
 .viewer-header { justify-content: space-between; }
-.viewer-header a { font-size: 0.81rem; text-underline-offset: 3px; }
+.viewer-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.viewer-header a { flex-shrink: 0; font-size: 0.81rem; text-underline-offset: 3px; }
 .viewer-header a:hover { color: #ffba45; }
 
 .viewer iframe {

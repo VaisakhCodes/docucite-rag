@@ -257,7 +257,7 @@ function App() {
 
       <section className="viewer" ref={viewer} aria-labelledby="viewer-title">
         <header className="viewer-header">
-          <h2 id="viewer-title" aria-live="polite">Viewing Page {activePage}</h2>
+          <h2 id="viewer-title" aria-live="polite">{document?.name ?? 'lbdl.pdf'}</h2>
           <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
             Open PDF in new tab <span aria-hidden="true">↗</span>
           </a>
