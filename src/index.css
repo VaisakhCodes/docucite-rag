@@ -1,33 +1,28 @@
-﻿:root {
+:root {
   color-scheme: dark;
-  --background: #0f1115;
-  --surface: #181b20;
-  --border: #262a33;
-  --text: #f3f4f6;
-  --muted: #adaaa4;
-  --accent: #f59e0b;
-  --accent-surface: #2b2114;
-  --mono: ui-monospace, Consolas, monospace;
-  color: var(--text);
+  --background: #0d0e11;
+  --surface: #15171c;
+  --control: #1c1f26;
+  --border: #262932;
+  --text: #eceae4;
+  --muted: #9ca3af;
+  --accent: #e09f3e;
+  --amber-line: #624a2c;
+  --warm: #211c17;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   background: var(--background);
-  font: 16px/1.55 system-ui, sans-serif;
+  color: var(--text);
+  font: 16px/1.65 system-ui, sans-serif;
   accent-color: var(--accent);
-  scrollbar-color: #60584c var(--background);
+  scrollbar-color: #50473c var(--background);
+  font-synthesis: none;
 }
 
 * { box-sizing: border-box; }
 body, h1, h2, p { margin: 0; }
-button, input { font: inherit; }
+button, textarea { font: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: default; }
+button:disabled { cursor: default; opacity: 0.58; }
 a, a:visited { color: var(--accent); }
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-::selection {
-  color: var(--background);
-  background: var(--accent);
-}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+::selection { background: var(--accent); color: var(--background); }

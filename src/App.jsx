@@ -3,40 +3,54 @@ import { maxChunks, maxPages, splitPage, validChunk } from '../lib/chunks.js'
 import './App.css'
 
 const starters = [
-  'What is backpropagation?',
-  'How does self-attention work?',
-  'What is the canteen menu?',
+  ['Concept', 'What is backpropagation?'],
+  ['Architecture', 'How does self-attention work?'],
+  ['Refusal test', 'What is the canteen menu?'],
 ]
 
-function PageButton({ page, onSelect }) {
+function PageButton({ page, activePage, onSelect }) {
   return (
-    <button className="page-chip" type="button" onClick={() => onSelect(page)}>
+    <button className="page-chip" type="button" aria-current={page === activePage ? 'page' : undefined} onClick={() => onSelect(page)}>
       [Page {page}]
     </button>
   )
 }
 
-function Message({ message, onSelect }) {
-  const isAssistant = message.role === 'assistant'
+function Message({ message, activePage, onSelect }) {
+  const [copyStatus, setCopyStatus] = useState('Copy')
+
+  async function copyAnswer() {
+    try {
+      await navigator.clipboard.writeText(message.text)
+      setCopyStatus('Copied')
+    } catch {
+      setCopyStatus('Copy failed')
+    }
+  }
+
+  if (message.role === 'user') {
+    return <article className="query" aria-label="Your question">{message.text}</article>
+  }
 
   return (
-    <article className={`message message--${message.role}`}>
-      <h2>{isAssistant ? 'DocuCite' : 'You'}</h2>
+    <article className="answer">
+      <header className="answer-header">
+        <h2>Grounded answer</h2>
+        <button type="button" className="quiet-button" onClick={() => void copyAnswer()} aria-live="polite">{copyStatus}</button>
+      </header>
       <div className="message-text">
-        {isAssistant
-          ? message.text.split(/(\[Page [1-9]\d*\])/g).map((part, position) =>
-              position % 2
-                ? <PageButton key={position} page={Number(part.slice(6, -1))} onSelect={onSelect} />
-                : part,
-            )
-          : message.text}
+        {message.text.split(/(\[Page [1-9]\d*\])/g).map((part, position) =>
+          position % 2
+            ? <PageButton key={position} page={Number(part.slice(6, -1))} activePage={activePage} onSelect={onSelect} />
+            : part,
+        )}
       </div>
-      {isAssistant && message.citations.length > 0 && (
-        <div className="sources">
-          <span>Sources:</span>
-          {message.citations.map((page) => <PageButton key={page} page={page} onSelect={onSelect} />)}
-        </div>
-      )}
+      <footer className="sources">
+        <span>Sources</span>
+        {message.citations.length
+          ? message.citations.map((page) => <PageButton key={page} page={page} activePage={activePage} onSelect={onSelect} />)
+          : <span className="no-sources">No cited pages</span>}
+      </footer>
     </article>
   )
 }
@@ -50,11 +64,13 @@ function App() {
   const [document, setDocument] = useState(null)
   const [indexedChunks, setIndexedChunks] = useState([])
   const [indexingStatus, setIndexingStatus] = useState('')
+  const [mobileView, setMobileView] = useState('chat')
+  const [isDragging, setIsDragging] = useState(false)
+  const dragDepth = useRef(0)
   const pending = useRef(false)
   const indexing = useRef(null)
   const fileInput = useRef(null)
   const history = useRef(null)
-  const viewer = useRef(null)
   const blobUrl = document?.url
   const pdfUrl = `${blobUrl ?? '/lbdl.pdf'}#page=${activePage}`
   const chatDisabled = isLoading || Boolean(document && !indexedChunks.length)
@@ -67,7 +83,7 @@ function App() {
 
   useEffect(() => {
     history.current.scrollTop = history.current.scrollHeight
-  }, [messages, isLoading, error, indexingStatus])
+  }, [messages, isLoading, error, indexingStatus, mobileView])
 
   function switchDocument(nextDocument) {
     indexing.current?.abort()
@@ -78,11 +94,10 @@ function App() {
     setMessages([])
     setQuestion('')
     setError('')
+    setMobileView('chat')
   }
 
-  async function uploadPdf(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  async function uploadPdf(file) {
     if (!file || pending.current) return
 
     if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')
@@ -113,6 +128,7 @@ function App() {
           return
         }
 
+        setDocument((current) => ({ ...current, pageCount: pdf.numPages }))
         setIndexingStatus(`Indexing ${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}…`)
         const extracted = await extractText(pdf, { mergePages: false })
         pages = extracted.text
@@ -154,9 +170,32 @@ function App() {
 
   function selectPage(page) {
     setActivePage(page)
-    if (window.matchMedia('(max-width: 760px)').matches) {
-      viewer.current.scrollIntoView({ block: 'start' })
-    }
+    if (window.matchMedia('(max-width: 900px)').matches) setMobileView('pdf')
+  }
+
+  function handleDragEnter(event) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    dragDepth.current += 1
+    if (!pending.current) setIsDragging(true)
+  }
+
+  function handleDragLeave() {
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (!dragDepth.current) setIsDragging(false)
+  }
+
+  function handleDragOver(event) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = pending.current ? 'none' : 'copy'
+  }
+
+  function handleDrop(event) {
+    event.preventDefault()
+    dragDepth.current = 0
+    setIsDragging(false)
+    void uploadPdf(event.dataTransfer.files[0])
   }
 
   async function ask(prompt) {
@@ -198,71 +237,112 @@ function App() {
     void ask(question)
   }
 
+  const filename = document?.name ?? 'lbdl.pdf'
+  const pageCount = document ? document.pageCount : 189
+  const documentStatus = pageCount
+    ? `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`
+    : indexingStatus ? 'Reading PDF' : 'Unavailable'
+
   return (
-    <main className="workspace">
-      <section className="chat" aria-labelledby="chat-title">
+    <main className="workspace" data-view={mobileView}>
+      <nav className="view-switch" aria-label="Workspace view">
+        <button type="button" aria-pressed={mobileView === 'chat'} aria-controls="chat-panel" onClick={() => setMobileView('chat')}>Chat</button>
+        <button type="button" aria-pressed={mobileView === 'pdf'} aria-controls="pdf-panel" onClick={() => setMobileView('pdf')}>PDF Viewer</button>
+      </nav>
+      <section
+        id="chat-panel"
+        className="chat"
+        aria-labelledby="chat-title"
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+      >
         <header className="chat-header">
-          <span className="brand-mark" aria-hidden="true">[ ]</span>
-          <div className="chat-heading">
-            <h1 id="chat-title">DocuCite</h1>
-            <p>{document?.name ?? 'The Little Book of Deep Learning — Grounded RAG'}</p>
-          </div>
+          <h1 id="chat-title">Docu<span>Cite</span></h1>
+          <p className="mode-pill" role="status">{document ? 'Custom' : 'Demo'} <span aria-hidden="true">•</span> {documentStatus}</p>
           <div className="document-actions">
-            <input type="file" accept=".pdf,application/pdf" hidden ref={fileInput} onChange={uploadPdf} />
-            <button type="button" disabled={isLoading} onClick={() => fileInput.current.click()}>Upload PDF</button>
-            {document && (
-              <button type="button" disabled={isLoading} onClick={() => switchDocument(null)}>Reset to Demo PDF</button>
-            )}
+            <input type="file" accept=".pdf,application/pdf" hidden ref={fileInput} onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              void uploadPdf(file)
+            }} />
+            {!!messages.length && <button className="quiet-button" type="button" disabled={isLoading} onClick={() => {
+              setMessages([])
+              setError('')
+            }}>Clear Chat</button>}
+            {document && <button className="quiet-button" type="button" disabled={isLoading} onClick={() => switchDocument(null)}>Reset Demo</button>}
+            <button className="upload-button" type="button" disabled={isLoading} onClick={() => fileInput.current.click()}>
+              <span aria-hidden="true">↑</span> Upload PDF
+            </button>
           </div>
         </header>
 
         <div className="history" ref={history} role="log" aria-label="Chat history">
           {messages.length === 0 && (
-            <div className="welcome">
-              <span className="welcome-mark" aria-hidden="true">[ ]</span>
-              <h2>{document ? 'Ask your PDF' : 'Ask the book'}</h2>
-              <p>Explore the document and jump to the source behind each answer.</p>
+            <div className="empty-state">
+              <div className="welcome">
+                <p className="document-name">{document?.name ?? 'The Little Book of Deep Learning'}</p>
+                <h2>{document ? 'Ask your PDF.' : 'Ask the book.'}</h2>
+                <p className="welcome-copy">Answers come only from the loaded PDF. Follow any page citation to read the passage in context.</p>
+              </div>
+              {!document && (
+                <div className="starter-list" aria-label="Starter questions" role="group">
+                  {starters.map(([tag, prompt]) => (
+                    <button key={tag} type="button" disabled={chatDisabled} onClick={() => void ask(prompt)}>
+                      <span className="starter-tag">{tag}</span>
+                      <span>{prompt}</span>
+                      <span className="starter-arrow" aria-hidden="true">↗</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {messages.map((message, position) => (
-            <Message key={position} message={message} onSelect={selectPage} />
+            <Message key={position} message={message} activePage={activePage} onSelect={selectPage} />
           ))}
-          {isLoading && <p className="loading" role="status"><span aria-hidden="true" />Searching the document…</p>}
+          {isLoading && <p className="loading" role="status"><span aria-hidden="true" />Retrieving top chunks &amp; verifying citations...</p>}
           {indexingStatus && <p className="loading" role="status"><span aria-hidden="true" />{indexingStatus}</p>}
           {error && <p className="chat-error" role="alert">{error}</p>}
         </div>
 
         <div className="composer">
-          {!document && <div className="starter-list" aria-label="Starter questions" role="group">
-            {starters.map((starter) => (
-              <button key={starter} type="button" disabled={isLoading} onClick={() => void ask(starter)}>
-                {starter}
-              </button>
-            ))}
-          </div>}
           <form className="question-form" onSubmit={handleSubmit}>
-            <input
+            <textarea
+              rows={1}
               aria-label="Question"
+              aria-describedby="composer-hint"
               placeholder={document ? `Ask anything about ${document.name}` : 'Ask a question about the document…'}
               disabled={Boolean(document && !indexedChunks.length)}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  void ask(question)
+                }
+              }}
             />
             <button className="send" type="submit" disabled={chatDisabled || !question.trim()}>
               Send <span aria-hidden="true">↑</span>
             </button>
           </form>
+          <p id="composer-hint" className="composer-hint">Enter to send · Shift + Enter for a new line</p>
         </div>
+        {isDragging && <div className="drop-overlay"><div><strong>Drop PDF to open</strong><span>Up to 5 MB · {maxPages} pages</span></div></div>}
       </section>
 
-      <section className="viewer" ref={viewer} aria-labelledby="viewer-title">
+      <section id="pdf-panel" className="viewer" aria-labelledby="viewer-title">
         <header className="viewer-header">
-          <h2 id="viewer-title" aria-live="polite">{document?.name ?? 'lbdl.pdf'}</h2>
+          <h2 id="viewer-title" aria-live="polite">{filename}</h2>
           <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
             Open PDF in new tab <span aria-hidden="true">↗</span>
           </a>
         </header>
-        <iframe key={pdfUrl} src={pdfUrl} title="Document Viewer" />
+        <div className="viewer-frame">
+          <iframe key={pdfUrl} src={pdfUrl} title="Document Viewer" />
+        </div>
       </section>
     </main>
   )
