@@ -33,16 +33,6 @@
 }
 .chat-header h1 span { color: var(--accent); }
 
-.mode-pill {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 99px;
-  color: var(--muted);
-  padding: 3px 8px;
-  font: 0.68rem/1.5 var(--mono);
-}
-.mode-pill span { color: var(--accent); }
-
 .document-actions {
   display: flex;
   flex-wrap: wrap;

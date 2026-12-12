@@ -128,7 +128,6 @@ function App() {
           return
         }
 
-        setDocument((current) => ({ ...current, pageCount: pdf.numPages }))
         setIndexingStatus(`Indexing ${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}…`)
         const extracted = await extractText(pdf, { mergePages: false })
         pages = extracted.text
@@ -238,10 +237,6 @@ function App() {
   }
 
   const filename = document?.name ?? 'lbdl.pdf'
-  const pageCount = document ? document.pageCount : 189
-  const documentStatus = pageCount
-    ? `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`
-    : indexingStatus ? 'Reading PDF' : 'Unavailable'
 
   return (
     <main className="workspace" data-view={mobileView}>
@@ -260,7 +255,6 @@ function App() {
       >
         <header className="chat-header">
           <h1 id="chat-title">Docu<span>Cite</span></h1>
-          <p className="mode-pill" role="status">{document ? 'Custom' : 'Demo'} <span aria-hidden="true">•</span> {documentStatus}</p>
           <div className="document-actions">
             <input type="file" accept=".pdf,application/pdf" hidden ref={fileInput} onChange={(event) => {
               const file = event.target.files?.[0]
