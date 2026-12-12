@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { maxChunks, maxPages, splitPage, validChunk } from '../lib/chunks.js'
+import {
+  customEmbeddingDimensions, maxChunks, maxPages, maxRetrievedChunks, maxTextLength, splitPage, validChunk,
+} from '../lib/chunks.js'
 import './App.css'
 
 const starters = [
@@ -7,9 +9,9 @@ const starters = [
   ['Architecture', 'How does self-attention work?'],
   ['Refusal test', 'What is the canteen menu?'],
 ]
-const maxFileMb = 30
+const maxFileMb = 50
 const batchSize = 40
-const batchPauseMs = 250
+const batchPauseMs = 300
 
 function pause(ms, signal) {
   signal.throwIfAborted()
@@ -61,6 +63,36 @@ async function indexBatches(chunks, pageCount, signal, setStatus) {
     if (batch + 1 < batchCount) await pause(batchPauseMs, signal)
   }
   return indexed
+}
+
+async function retrieveCustomChunks(question, indexedChunks) {
+  if (question.length > maxTextLength) throw new Error(`Keep the question under ${maxTextLength + 1} characters.`)
+
+  const response = await fetch('/api/embed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chunks: [{ id: 'query', pageNumber: 0, text: question }] }),
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(data?.error || 'Could not embed the question. Please try again.')
+
+  const query = data?.indexedChunks?.[0]?.embedding
+  const queryNorm = Array.isArray(query) && query.length === customEmbeddingDimensions
+    ? Math.sqrt(query.reduce((sum, value) => sum + value * value, 0))
+    : 0
+  if (!queryNorm || !Number.isFinite(queryNorm)) throw new Error('Received an invalid question embedding.')
+
+  return indexedChunks.map(({ pageNumber, text, embedding }) => {
+    let dot = 0
+    let magnitudeSquared = 0
+    for (const [dimension, value] of embedding.entries()) {
+      dot += value * query[dimension]
+      magnitudeSquared += value * value
+    }
+    return { pageNumber, text, score: dot / (queryNorm * Math.sqrt(magnitudeSquared)) }
+  }).sort((a, b) => b.score - a.score)
+    .slice(0, maxRetrievedChunks)
+    .map(({ pageNumber, text }) => ({ pageNumber, text }))
 }
 
 const repositoryUrl = 'https://github.com/VaisakhCodes/docucite-rag'
@@ -304,20 +336,12 @@ function App() {
     setMessages((previous) => [...previous, { role: 'user', text }])
 
     try {
-      let body = JSON.stringify(document ? { question: text, customChunks: indexedChunks } : { question: text })
-      let contentType = 'application/json'
-      if (document && typeof CompressionStream === 'function') {
-        const compressed = new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))
-        body = await new Response(compressed).blob()
-        contentType = 'application/octet-stream'
-      }
-      if (document && (typeof body === 'string' ? new Blob([body]).size : body.size) > 4_500_000) {
-        throw new Error('This PDF index is too large to send to chat. Try a shorter PDF.')
-      }
+      const payload = { question: text }
+      if (document) payload.topChunks = await retrieveCustomChunks(text, indexedChunks)
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': contentType },
-        body,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       })
       const data = await response.json().catch(() => null)
       if (!response.ok || typeof data?.answer !== 'string' || !Array.isArray(data.citations)) {
