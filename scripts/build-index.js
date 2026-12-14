@@ -5,6 +5,7 @@ import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { extractText } from 'unpdf'
 import { splitPage } from '../lib/chunks.js'
+import { cleanDemoText } from '../lib/demo-retrieval.js'
 
 const pdfPath = new URL('../public/lbdl.pdf', import.meta.url)
 const dataDirectory = new URL('../data/', import.meta.url)
@@ -55,7 +56,7 @@ async function buildIndex() {
 
   for (const [pageIndex, pageText] of pages.entries()) {
     const pageNumber = pageIndex + 1
-    const chunks = splitPage(pageText)
+    const chunks = splitPage(cleanDemoText(pageText))
     if (!chunks.length) {
       console.log(`Page ${pageNumber}/${totalPages} is empty. Skipping.`)
       continue
