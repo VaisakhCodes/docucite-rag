@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Local design checks and browser captures
+/.taste-skill/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

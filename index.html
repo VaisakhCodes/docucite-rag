@@ -1,13 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="theme-color" content="#131417" />
+    <meta name="description" content="Ask questions about a PDF and open the pages cited in each answer." />
+    <link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrumentsans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23131417'/%3E%3Cpath fill='%23d97742' d='M4 6q6 0 11 4v17Q10 23 4 23zM28 6q-6 0-11 4v17q5-4 11-4z'/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>docucite-rag</title>
+    <title>DocuCite — PDF research desk</title>
   </head>
   <body>
-    <div id="root"></div>
+    <main>
+      <section id="root" aria-label="PDF research desk"></section>
+    </main>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

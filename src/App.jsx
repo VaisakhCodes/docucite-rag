@@ -3,11 +3,14 @@ import {
   customEmbeddingDimensions, maxChunks, maxPages, maxRetrievedChunks, maxTextLength, splitPage, validChunk,
 } from '../lib/chunks.js'
 import './App.css'
+import Icon from './Icon.jsx'
+import PdfReader from './PdfReader.jsx'
+import SurfacePlot from './SurfacePlot.jsx'
 
 const starters = [
   ['Concept', 'What is backpropagation?'],
   ['Architecture', 'How does self-attention work?'],
-  ['Refusal test', 'What is the canteen menu?'],
+  ['Refusal Test', 'What is the canteen menu?'],
 ]
 const maxFileMb = 50
 const batchSize = 40
@@ -97,9 +100,9 @@ async function retrieveCustomChunks(question, indexedChunks) {
 
 const repositoryUrl = 'https://github.com/VaisakhCodes/docucite-rag'
 const pipeline = [
-  'Page-Level Chunking + Embeddings',
-  'Top-5 Cosine Similarity Search',
-  'Grounded Answer + Page Citation',
+  'Split and embed each page',
+  'Find the five closest passages',
+  'Answer with page citations',
 ]
 const stack = ['React', 'Vite', 'Vanilla CSS', 'Vercel Functions', 'Gemini API']
 
@@ -131,8 +134,8 @@ function HowItWorks({ dialogRef }) {
           ))}
         </ol>
         <ul className="pipeline-notes">
-          <li><strong>Hallucination guardrail.</strong> Answers use only retrieved PDF chunks. For out-of-scope questions, the app replies “I couldn't find that in the document.”</li>
-          <li><strong>Browser-side PDF uploads.</strong> Upload a PDF up to {maxPages} pages and {maxFileMb} MB. <code>unpdf</code> extracts text in the browser, and the API embeds the chunks in batches.</li>
+          <li><strong>Checking the source.</strong> DocuCite uses cosine similarity to find passages that match your question. If they lack an answer, it replies “I couldn't find that in the document.”</li>
+          <li><strong>Using your own PDF.</strong> Open a PDF with selectable text, up to {maxFileMb} MB and {maxPages} pages. Your browser extracts the text with <code>unpdf</code> and sends up to {maxChunks} chunks for embedding. The index stays in this tab.</li>
         </ul>
         <footer className="pipeline-footer">
           <ul className="stack-tags" aria-label="Technology stack">
@@ -147,8 +150,8 @@ function HowItWorks({ dialogRef }) {
 
 function PageButton({ page, activePage, onSelect }) {
   return (
-    <button className="page-chip" type="button" aria-current={page === activePage ? 'page' : undefined} onClick={() => onSelect(page)}>
-      [Page {page}]
+    <button className="page-chip" type="button" aria-label={`Open page ${page}`} aria-current={page === activePage ? 'page' : undefined} onClick={() => onSelect(page)}>
+      p. {page}
     </button>
   )
 }
@@ -166,14 +169,14 @@ function Message({ message, activePage, onSelect }) {
   }
 
   if (message.role === 'user') {
-    return <article className="query" aria-label="Your question">{message.text}</article>
+    return <article className="query" aria-label="Your question"><h2>Question</h2>{message.text}</article>
   }
 
   return (
     <article className="answer">
       <header className="answer-header">
-        <h2>Grounded answer</h2>
-        <button type="button" className="quiet-button" onClick={() => void copyAnswer()} aria-live="polite">{copyStatus}</button>
+        <h2><Icon name="book" />{message.citations.length ? 'Grounded answer' : 'No matching passage'}</h2>
+        <button type="button" className="quiet-button" onClick={() => void copyAnswer()} aria-live="polite"><Icon name="copy" size={15} />{copyStatus}</button>
       </header>
       <div className="message-text">
         {message.text.split(/(\[Page [1-9]\d*\])/g).map((part, position) =>
@@ -196,6 +199,7 @@ function App() {
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
   const [activePage, setActivePage] = useState(1)
+  const [selection, setSelection] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [document, setDocument] = useState(null)
@@ -220,7 +224,7 @@ function App() {
   useEffect(() => () => indexing.current?.abort(), [])
 
   useEffect(() => {
-    history.current.scrollTop = history.current.scrollHeight
+    history.current.scrollTop = messages.length || error || indexingStatus ? history.current.scrollHeight : 0
   }, [messages, isLoading, error, indexingStatus, mobileView])
 
   function switchDocument(nextDocument) {
@@ -297,6 +301,7 @@ function App() {
 
   function selectPage(page) {
     setActivePage(page)
+    setSelection((previous) => previous + 1)
     if (window.matchMedia('(max-width: 900px)').matches) setMobileView('pdf')
   }
 
@@ -369,14 +374,15 @@ function App() {
   const filename = document?.name ?? 'lbdl.pdf'
 
   return (
-    <main className="workspace" data-view={mobileView}>
+    <div className="workspace wrap" data-view={mobileView}>
+      <a href="#question" className="skip-link" onClick={() => setMobileView('chat')}>Skip to question</a>
       <nav className="view-switch" aria-label="Workspace view">
         <button type="button" aria-pressed={mobileView === 'chat'} aria-controls="chat-panel" onClick={() => setMobileView('chat')}>Chat</button>
         <button type="button" aria-pressed={mobileView === 'pdf'} aria-controls="pdf-panel" onClick={() => setMobileView('pdf')}>PDF Viewer</button>
       </nav>
       <section
         id="chat-panel"
-        className="chat"
+        className="chat panel"
         aria-labelledby="chat-title"
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -384,9 +390,15 @@ function App() {
         onDrop={handleDrop}
       >
         <header className="chat-header">
-          <h1 id="chat-title">Docu<span>Cite</span></h1>
+          <div id="chat-title" className="wordmark">
+            <svg width="32" height="30" viewBox="0 0 32 30" aria-hidden="true" fill="currentColor">
+              <path d="M1 5.5 5 7v16l10 4v2L1 24zM31 5.5 27 7v16l-10 4v2l14-5z" />
+              <path d="M7 1.5q5 1 8 5v18q-3-3-8-4zm18 0q-5 1-8 5v18q3-3 8-4z" />
+            </svg>
+            DocuCite
+          </div>
           <div className="document-actions">
-            <button className="quiet-button" type="button" aria-haspopup="dialog" aria-controls="how-it-works" onClick={() => infoDialog.current.showModal()}>How it works</button>
+            <button className="quiet-button help" type="button" aria-label="How it works" title="How it works" aria-haspopup="dialog" aria-controls="how-it-works" onClick={() => infoDialog.current.showModal()}><Icon name="help" /><span>How it works</span></button>
             <a
               className="github-link"
               href={repositoryUrl}
@@ -404,32 +416,44 @@ function App() {
               event.target.value = ''
               void uploadPdf(file)
             }} />
+            <button className="upload-button" type="button" disabled={isLoading} onClick={() => fileInput.current.click()}>
+              <Icon name="upload" size={16} /> Upload PDF
+            </button>
+          </div>
+        </header>
+
+        {(document || messages.length > 0) && (
+          <div className="session-actions">
+            {messages.length ? <h1 title={filename}>{filename}</h1> : <span title={filename}>{filename}</span>}
             {!!messages.length && <button className="quiet-button" type="button" disabled={isLoading} onClick={() => {
               setMessages([])
               setError('')
             }}>Clear Chat</button>}
             {document && <button className="quiet-button" type="button" disabled={isLoading} onClick={() => switchDocument(null)}>Reset Demo</button>}
-            <button className="upload-button" type="button" disabled={isLoading} onClick={() => fileInput.current.click()}>
-              <span aria-hidden="true">↑</span> Upload PDF
-            </button>
           </div>
-        </header>
+        )}
 
         <div className="history" ref={history} role="log" aria-label="Chat history">
           {messages.length === 0 && (
-            <div className="empty-state">
+            <div className="empty-state" data-enter="">
               <div className="welcome">
-                <p className="document-name">{document?.name ?? 'The Little Book of Deep Learning'}</p>
-                <h2>{document ? 'Ask your PDF.' : 'Ask the book.'}</h2>
-                <p className="welcome-copy">Answers come only from the loaded PDF. Follow any page citation to read the passage in context.</p>
+                <p className="eyebrow"><Icon name="book" size={16} /> {document ? 'Uploaded document' : 'Current document'}</p>
+                <h1>{document?.name ?? 'The Little Book of Deep Learning'}</h1>
+                <div className="byline">
+                  {!document && <span>François Fleuret</span>}
+                  {(!document || indexedChunks.length > 0) && <span className="indexed">Indexed</span>}
+                </div>
+                {!document && <SurfacePlot />}
+                {document && !chatDisabled && <p className="guide">Ask a question below, then follow a page citation to check the passage.</p>}
               </div>
               {!document && (
-                <div className="starter-list" aria-label="Starter questions" role="group">
+                <div className="starter-list" aria-labelledby="starter-label" role="group">
+                  <p id="starter-label">Suggested questions</p>
                   {starters.map(([tag, prompt]) => (
                     <button key={tag} type="button" disabled={chatDisabled} onClick={() => void ask(prompt)}>
                       <span className="starter-tag">{tag}</span>
                       <span>{prompt}</span>
-                      <span className="starter-arrow" aria-hidden="true">↗</span>
+                      <Icon name="arrow" />
                     </button>
                   ))}
                 </div>
@@ -439,7 +463,7 @@ function App() {
           {messages.map((message, position) => (
             <Message key={position} message={message} activePage={activePage} onSelect={selectPage} />
           ))}
-          {isLoading && <p className="loading" role="status"><span aria-hidden="true" /><span className="retrieval-status">Retrieving top chunks &amp; verifying citations...</span></p>}
+          {isLoading && <p className="loading" role="status"><span aria-hidden="true" /><span className="retrieval-status">Finding passages and checking citations…</span></p>}
           {indexingStatus && <p className="loading" role="status"><span aria-hidden="true" />{indexingStatus}</p>}
           {error && <p className="chat-error" role="alert">{error}</p>}
         </div>
@@ -447,10 +471,11 @@ function App() {
         <div className="composer">
           <form className="question-form" onSubmit={handleSubmit}>
             <textarea
+              id="question"
               rows={1}
               aria-label="Question"
               aria-describedby="composer-hint"
-              placeholder={document ? `Ask anything about ${document.name}` : 'Ask a question about the document…'}
+              placeholder={document ? `Ask about ${document.name}…` : 'Ask a question about the book…'}
               disabled={Boolean(document && !indexedChunks.length)}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
@@ -461,28 +486,22 @@ function App() {
                 }
               }}
             />
-            <button className="send" type="submit" disabled={chatDisabled || !question.trim()}>
-              Send <span aria-hidden="true">↑</span>
-            </button>
+            <div className="composer-actions">
+              <label htmlFor="question"><Icon name="source" size={15} /> Grounded in this PDF</label>
+              <button className="send" type="submit" disabled={chatDisabled || !question.trim()}>
+                Send <Icon name="send" size={16} />
+              </button>
+            </div>
           </form>
-          <p id="composer-hint" className="composer-hint">Enter to send · Shift + Enter for a new line</p>
+          <p id="composer-hint" className="composer-hint"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</p>
         </div>
         {isDragging && <div className="drop-overlay"><div><strong>Drop PDF to open</strong><span>Up to {maxFileMb} MB · {maxPages} pages</span></div></div>}
       </section>
 
-      <section id="pdf-panel" className="viewer" aria-labelledby="viewer-title">
-        <header className="viewer-header">
-          <h2 id="viewer-title" aria-live="polite">{filename}</h2>
-          <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
-            Open PDF in new tab <span aria-hidden="true">↗</span>
-          </a>
-        </header>
-        <div className="viewer-frame">
-          <iframe key={pdfUrl} src={pdfUrl} title="Document Viewer" />
-        </div>
-      </section>
+      <PdfReader key={blobUrl ?? 'demo'} source={blobUrl ?? '/lbdl.pdf'} filename={filename}
+        pdfUrl={pdfUrl} activePage={activePage} setActivePage={setActivePage} selection={selection} />
       <HowItWorks dialogRef={infoDialog} />
-    </main>
+    </div>
   )
 }
 

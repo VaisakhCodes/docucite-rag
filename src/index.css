@@ -1,28 +1,65 @@
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/instrumentsans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Newsreader;
+  src: url('/fonts/newsreader.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/jetbrainsmono.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
-  --background: #0d0e11;
-  --surface: #15171c;
-  --control: #1c1f26;
-  --border: #262932;
-  --text: #eceae4;
-  --muted: #9ca3af;
-  --accent: #e09f3e;
-  --amber-line: #624a2c;
-  --warm: #211c17;
-  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  background: var(--background);
-  color: var(--text);
-  font: 16px/1.65 system-ui, sans-serif;
-  accent-color: var(--accent);
-  scrollbar-color: #50473c var(--background);
-  font-synthesis: none;
+  --base: #131417;
+  --surface: #1a1c21;
+  --line: #343438;
+  --ink: #efece4;
+  --muted: #aba9a3;
+  --terracotta: #d97742;
+  --sage: #6b9e78;
+  --sage-text: #9fc4a7;
+  --clay-text: #ef9b6e;
+  --serif: Newsreader, Georgia, serif;
+  --sans: 'Instrument Sans', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font: 16px/1.65 var(--sans);
+  color: var(--ink);
+  background: var(--base);
+  accent-color: var(--terracotta);
+  scrollbar-color: #555452 transparent;
+  scrollbar-width: thin;
 }
 
 * { box-sizing: border-box; }
-body, h1, h2, p { margin: 0; }
-button, textarea { font: inherit; }
-button { cursor: pointer; }
-button:disabled { cursor: default; opacity: 0.58; }
-a, a:visited { color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-::selection { background: var(--accent); color: var(--background); }
+body, h1, h2, h3, p, ol, ul { margin: 0; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 500; }
+button, input, textarea { color: inherit; font: inherit; }
+button, a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 180ms var(--ease), background-color 180ms var(--ease),
+    border-color 180ms var(--ease), transform 180ms var(--ease);
+}
+button { border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; }
+button:enabled:active, a:active { transform: scale(.97); }
+svg { display: block; flex-shrink: 0; }
+:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 3px; }
+::selection { background: #743f27; color: white; }
